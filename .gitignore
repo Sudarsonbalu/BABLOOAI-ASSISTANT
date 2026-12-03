@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Databases & local secrets
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+backend/data/
+
+# Node / Web / Mobile
+node_modules/
+dist/
+build/
+.expo/
+.expo-shared/
+android/.gradle/
+android/build/
+android/app/build/
+ios/
+
+# Logs & OS
+*.log
+logs/
+.DS_Store
+Thumbs.db
