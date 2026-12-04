@@ -565,8 +565,19 @@ async def get_pending_confirmations(
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
     """List pending action confirmations."""
-    _ = current_device
+    is_admin = (
+        "device:manage" in current_device.granted_scopes
+        or "*" in current_device.granted_scopes
+    )
     items = await list_pending_confirmations(db)
+
+    # Only the originating device or an authorized admin can view a confirmation.
+    if not is_admin:
+        items = [
+            item for item in items
+            if item.source_device_id == current_device.id
+        ]
+
     return [
         {
             "id": c.id,

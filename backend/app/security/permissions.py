@@ -56,6 +56,14 @@ ACTION_ALLOWLIST: dict[str, ActionPolicy] = {
         allowed_platforms=("backend",),
         description="Store a user-requested memory entry.",
     ),
+    "desktop.type_text": ActionPolicy(
+        action_name="desktop.type_text",
+        required_scope="desktop:control",
+        risk_level=RiskLevel.MEDIUM,
+        requires_confirmation=True,
+        allowed_platforms=("windows",),
+        description="Type user-provided text into a specifically requested Windows application.",
+    ),
     "desktop.window.focus": ActionPolicy(
         action_name="desktop.window.focus",
         required_scope="desktop:control",

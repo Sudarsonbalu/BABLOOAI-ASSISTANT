@@ -282,6 +282,54 @@ def execute_desktop_action(action_name: str, parameters: dict[str, Any]) -> dict
         except Exception as exc:
             return {"executed": False, "verified": False, "message": f"Failed to extract page: {exc}"}
 
+    if action_name == "desktop.type_text":
+        text_to_type = str(parameters.get("text", ""))
+        app_name = str(parameters.get("app_name", "")).strip().lower()
+
+        if not text_to_type.strip():
+            return {
+                "executed": False,
+                "verified": False,
+                "message": "No text was provided to type.",
+            }
+
+        if len(text_to_type) > 5000:
+            return {
+                "executed": False,
+                "verified": False,
+                "message": "Text is too long. Maximum length is 5000 characters.",
+            }
+
+        if not app_name:
+            return {
+                "executed": False,
+                "verified": False,
+                "message": "A target application is required.",
+            }
+
+        if not _focus_window_by_title(app_name):
+            return {
+                "executed": False,
+                "verified": False,
+                "message": f"Could not find or focus the '{app_name}' window. Text was not typed.",
+            }
+
+        time.sleep(0.3)
+        typed = _send_unicode_text(text_to_type)
+
+        return {
+            "executed": typed,
+            "verified": typed,
+            "message": (
+                f"Typed text into {app_name}."
+                if typed else "Windows did not accept the keyboard input."
+            ),
+            "evidence": {
+                "app_name": app_name,
+                "character_count": len(text_to_type),
+            },
+        }
+
     if action_name == "desktop.window.focus":
         target = str(parameters.get("app_name", "")).strip().lower()
         found = _focus_window_by_title(target)
@@ -653,6 +701,80 @@ def _fetch_youtube_top_videos(query: str, limit: int = 5) -> list[dict[str, str]
     except Exception:
         return []
 
+
+def _send_unicode_text(value: str) -> bool:
+    """Send Unicode text using the correctly sized Windows INPUT structure."""
+    if not value or not hasattr(ctypes, "windll"):
+        return False
+
+    from ctypes import wintypes
+
+    ULONG_PTR = ctypes.c_size_t
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ULONG_PTR),
+        ]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ULONG_PTR),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [
+            ("uMsg", wintypes.DWORD),
+            ("wParamL", wintypes.WORD),
+            ("wParamH", wintypes.WORD),
+        ]
+
+    class INPUTUNION(ctypes.Union):
+        _fields_ = [
+            ("mi", MOUSEINPUT),
+            ("ki", KEYBDINPUT),
+            ("hi", HARDWAREINPUT),
+        ]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [
+            ("type", wintypes.DWORD),
+            ("union", INPUTUNION),
+        ]
+
+    user32 = ctypes.windll.user32
+    user32.SendInput.argtypes = [
+        wintypes.UINT,
+        ctypes.POINTER(INPUT),
+        ctypes.c_int,
+    ]
+    user32.SendInput.restype = wintypes.UINT
+
+    encoded = value.encode("utf-16-le")
+
+    for offset in range(0, len(encoded), 2):
+        unit = int.from_bytes(encoded[offset:offset + 2], "little")
+        events = (INPUT * 2)()
+
+        events[0].type = 1
+        events[0].union.ki = KEYBDINPUT(0, unit, 0x0004, 0, 0)
+
+        events[1].type = 1
+        events[1].union.ki = KEYBDINPUT(0, unit, 0x0004 | 0x0002, 0, 0)
+
+        sent = user32.SendInput(2, events, ctypes.sizeof(INPUT))
+        if sent != 2:
+            return False
+
+    return True
 
 def _focus_window_by_title(query: str) -> bool:
     if not query or not hasattr(ctypes, "windll"):

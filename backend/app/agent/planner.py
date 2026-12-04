@@ -440,6 +440,42 @@ def plan_agent_task(goal: str) -> tuple[str, list[AgentStep]]:
     if not cleaned:
         return language, []
 
+    # Explicit Notepad text-entry commands: open -> focus -> type.
+    combined = re.search(
+        r"\b(?:open|launch|start)\s+(?:notepad|notepoo|notepad\.exe)"
+        r"\s*(?:,?\s+and(?:\s+then)?\s+|\s+then\s+)"
+        r"(?:type|write|enter)\s+(?P<text>.+)$",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    direct = re.search(
+        r"\b(?:type|write|enter)\s+(?P<text>.+?)"
+        r"\s+(?:in|into|on)\s+(?:notepad|notepoo|notepad\.exe)\s*$",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+
+    text_match = combined or direct
+    if text_match:
+        text_value = text_match.group("text").strip().strip('"').strip("'")
+        if text_value:
+            launch = _make_step(
+                0, "Open Notepad", "desktop.app.launch",
+                {"app_name": "notepad"},
+            )
+            focus = _make_step(
+                1, "Focus Notepad", "desktop.window.focus",
+                {"app_name": "notepad"},
+                depends_on=[0],
+            )
+            typing = _make_step(
+                2, "Type text in Notepad", "desktop.type_text",
+                {"app_name": "notepad", "text": text_value},
+                depends_on=[1],
+                idempotent=False,
+            )
+            return language, [launch, focus, typing]
+
     clauses = [part.strip() for part in _CLAUSE_SPLIT_RE.split(cleaned) if part.strip()]
     if not clauses:
         clauses = [cleaned]

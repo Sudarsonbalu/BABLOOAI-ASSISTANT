@@ -181,6 +181,11 @@ def evaluate_autonomy_gate(
     if cfg.emergency_halted:
         return False, False, "Emergency Stop is active. Resume autonomy in Security Center before executing actions."
 
+    # Explicit action-level confirmation is a hard safety requirement.
+    # No-Prompt Mode must never override this policy.
+    if policy.requires_confirmation:
+        return True, True, "This action explicitly requires user confirmation."
+
     # Safety invariant: irreversible actions and financial transactions ALWAYS require explicit confirmation.
     if policy.irreversible or policy.financial:
         return True, True, "Irreversible or financial action always requires explicit confirmation."
